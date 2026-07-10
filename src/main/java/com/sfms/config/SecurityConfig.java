@@ -1,4 +1,4 @@
-package com.sfms.iam.config;
+package com.sfms.config;
 
 
 import java.util.List;
