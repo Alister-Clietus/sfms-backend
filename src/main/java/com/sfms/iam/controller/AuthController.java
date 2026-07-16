@@ -2,13 +2,13 @@ package com.sfms.iam.controller;
 
 
 import com.sfms.common.response.ApiResponse;
-import com.sfms.sfmsbackend.iam.dto.OAuthCallbackRequest;
-import com.sfms.sfmsbackend.iam.dto.UserProfileResponse;
-import com.sfms.sfmsbackend.iam.security.JwtTokenProvider;
-import com.sfms.sfmsbackend.iam.security.UserPrincipal;
-import com.sfms.sfmsbackend.iam.service.OAuthLoginService;
-import com.sfms.sfmsbackend.iam.service.TokenBlocklistService;
-import com.sfms.sfmsbackend.iam.util.CookieUtils;
+import com.sfms.iam.dto.OAuthCallbackRequest;
+import com.sfms.iam.dto.UserProfileResponse;
+import com.sfms.iam.security.JwtTokenProvider;
+import com.sfms.iam.security.UserPrincipal;
+import com.sfms.iam.service.OAuthLoginService;
+import com.sfms.iam.service.TokenBlocklistService;
+import com.sfms.iam.util.CookieUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
