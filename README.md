@@ -89,3 +89,24 @@ To eliminate manual administrative overhead, cycles are auto-provisioned "Just I
 
 ## Obligation Calculation (BR-001)
 Contributor financial obligations are generated exactly once per cycle per contributor. The required amount is determined by querying the `CONTRIBUTION_RATE` configuration parameter, strictly evaluated **as of the `start_date` of the payment cycle**, not the current system date. This ensures retroactive audits always tie back to the correct historical policy.
+
+# Document Management Module
+
+## Overview
+The Document module handles the secure upload, validation, and storage of files across the SFMS platform (AWS S3 / MinIO).
+
+## Polymorphic Association Pattern (Section 15.6)
+Rather than creating separate tables for `payment_screenshots`, `student_forms`, and `college_passbooks`, this module utilizes a singular `documents` table with a polymorphic association pattern.
+
+* `reference_entity_type`: A string denoting the domain entity (e.g., `"PAYMENT"`, `"STUDENT_FORM"`).
+* `reference_entity_id`: The stringified UUID of the parent entity.
+
+This allows the storage layer to remain completely decoupled from the specific business domains that utilize it, enabling highly reusable upload and retrieval components.
+
+## Security: Content-Sniffing (SEC-019)
+To defend against malicious file uploads (e.g., an executable renamed to `receipt.png`), the module relies on `FileValidationService`. It uses **Apache Tika** to perform deep content-sniffing on the incoming byte stream, rejecting the upload if the actual internal file signature does not match the declared MIME type or the strict allow-list (JPG/PNG for payments).
+
+## ⚠️ Architectural Note: Day 7 Minimal Viable Slice
+**Tracked Incompleteness:** The version of this module implemented in Day 7 is a *minimal viable slice* designed solely to unblock Payment Submissions.
+* **What is present:** S3 upload, strict file validation (SEC-019), and database record creation.
+* **What is deferred:** `DocumentAccessControlService` (authorization for downloading files) and Document Versioning logic. These are explicitly scheduled for **Day 9 (Document Management Module)**. Until Day 9, file retrieval is strictly limited to basic ownership checks at the Payment domain level.

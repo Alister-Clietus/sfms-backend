@@ -121,7 +121,19 @@
                 <artifactId>opencsv</artifactId>
                 <version>5.9</version>
             </dependency>
+            <!-- AWS S3 SDK (Compatible with MinIO) -->
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>s3</artifactId>
+                <version>2.25.11</version>
+            </dependency>
 
+            <!-- Apache Tika for SEC-019 Content-Sniffing -->
+            <dependency>
+                <groupId>org.apache.tika</groupId>
+                <artifactId>tika-core</artifactId>
+                <version>2.9.2</version>
+            </dependency>
     </dependencies>
 
     <build>
