@@ -134,6 +134,13 @@
                 <artifactId>tika-core</artifactId>
                 <version>2.9.2</version>
             </dependency>
+
+            <!-- Image Processing (Thumbnails) -->
+            <dependency>
+                <groupId>net.coobird</groupId>
+                <artifactId>thumbnailator</artifactId>
+                <version>0.4.20</version>
+            </dependency>
     </dependencies>
 
     <build>

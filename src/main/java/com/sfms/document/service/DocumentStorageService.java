@@ -3,10 +3,12 @@ package com.sfms.document.service;
 
 import com.sfms.common.exception.ResourceNotFoundException;
 import com.sfms.document.entity.Document;
+import com.sfms.document.entity.DocumentType;
 import com.sfms.document.repository.DocumentRepository;
 import com.sfms.iam.entity.User;
 import com.sfms.iam.repository.UserRepository;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -27,64 +29,81 @@ public class DocumentStorageService {
 
     private final S3Client s3Client;
     private final FileValidationService fileValidationService;
+    private final ImageProcessingService imageProcessingService;
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
 
     @Value("${cloud.aws.s3.bucket:sfms-documents-local}")
     private String bucketName;
 
-    /**
-     * Validates, stores in S3, and records a Document entity.
-     * Note: Access Control constraints (Day 9) are deferred; today is a minimal upload slice.
-     */
     @Transactional
-    public Document uploadDocument(MultipartFile file, String documentType, String referenceEntityType, String referenceEntityId, UUID uploaderUserId) {
-        log.info("Initiating upload for DocumentType: {}, RefType: {}, RefId: {}", documentType, referenceEntityType, referenceEntityId);
+    public Document uploadDocument(MultipartFile file, DocumentType documentType, String referenceEntityType, String referenceEntityId, UUID uploaderUserId) {
+        log.info("Initiating upload. Type: {}, RefType: {}, RefId: {}", documentType, referenceEntityType, referenceEntityId);
 
-        // 1. Strict File Validation (SEC-019)
-        fileValidationService.validateFile(file);
+        // 1. Validation (MIME list based on documentType)
+        fileValidationService.validateFile(file, documentType);
 
         User uploader = userRepository.findById(uploaderUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Uploader user not found"));
 
-        // 2. Generate secure unique storage key
+        // 2. Generate Object Keys
         String originalFilename = file.getOriginalFilename();
         String extension = originalFilename != null && originalFilename.contains(".")
                 ? originalFilename.substring(originalFilename.lastIndexOf("."))
                 : "";
-        String storageKey = String.format("%s/%s/%s%s", referenceEntityType.toLowerCase(), referenceEntityId, UUID.randomUUID(), extension);
+        String baseKey = String.format("%s/%s/%s", referenceEntityType.toLowerCase(), referenceEntityId, UUID.randomUUID());
+        String storageKey = baseKey + extension;
+        String thumbnailStorageKey = null;
 
-        // 3. Upload to S3/MinIO
-        try {
-            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(storageKey)
-                    .contentType(file.getContentType())
-                    .build();
+        // 3. Upload Original to Object Storage
+        uploadToObjectStorage(storageKey, file.getContentType(), getInputStreamSafe(file), file.getSize());
 
-            s3Client.putObject(putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
-            log.debug("Successfully uploaded file to object storage: {}", storageKey);
-
-        } catch (IOException e) {
-            log.error("Failed to read multipart file during upload", e);
-            throw new RuntimeException("Failed to process file for storage.", e);
-        } catch (Exception e) {
-            log.error("Failed to upload object to S3 bucket {}", bucketName, e);
-            throw new RuntimeException("Cloud storage upload failed.", e);
+        // 4. Process & Upload Thumbnail (FILE-UP-004)
+        if (imageProcessingService.isImageMimeType(file.getContentType())) {
+            InputStream thumbStream = imageProcessingService.generateThumbnail(getInputStreamSafe(file), file.getContentType());
+            if (thumbStream != null) {
+                thumbnailStorageKey = baseKey + "_thumb.jpg";
+                try {
+                    uploadToObjectStorage(thumbnailStorageKey, "image/jpeg", thumbStream, thumbStream.available());
+                } catch (IOException e) {
+                    log.warn("Could not determine available bytes for thumbnail, continuing without it.", e);
+                    thumbnailStorageKey = null;
+                }
+            }
         }
 
-        // 4. Save Polymorphic Document Record
+        // 5. Save Document Record
         Document document = Document.builder()
                 .documentType(documentType)
                 .referenceEntityType(referenceEntityType)
                 .referenceEntityId(referenceEntityId)
                 .storageKey(storageKey)
+                .thumbnailStorageKey(thumbnailStorageKey)
                 .uploadedBy(uploader)
                 .build();
 
-        Document savedDoc = documentRepository.save(document);
-        log.info("Document entity recorded with ID: {}", savedDoc.getId());
+        return documentRepository.save(document);
+    }
 
-        return savedDoc;
+    private InputStream getInputStreamSafe(MultipartFile file) {
+        try {
+            return file.getInputStream();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read file input stream", e);
+        }
+    }
+
+    private void uploadToObjectStorage(String key, String contentType, InputStream stream, long contentLength) {
+        try {
+            PutObjectRequest request = PutObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(key)
+                    .contentType(contentType)
+                    .build();
+            s3Client.putObject(request, RequestBody.fromInputStream(stream, contentLength));
+        } catch (Exception e) {
+            log.error("Failed to upload object to S3 bucket {}: {}", bucketName, key, e);
+            throw new RuntimeException("Cloud storage upload failed.", e);
+        }
     }
 }
