@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -34,6 +36,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+
+import com.sfms.contributor.dto.ContributorResponse;
+import com.sfms.contributor.dto.ContributorSummaryResponse;
+import com.sfms.payment.dto.ObligationProgressResponse;
+import com.sfms.payment.entity.PaymentCycle;
+import com.sfms.payment.service.PaymentCycleResolver;
+import com.sfms.payment.service.PaymentService;
+
+
 @RestController
 @RequestMapping("/contributors")
 @RequiredArgsConstructor
@@ -44,6 +55,8 @@ public class ContributorController {
     private final ContributorService contributorService;
     private final OwnershipAuthorizationService ownershipAuthService;
     private final UserRepository userRepository; // To fetch the full User entity for the Admin audit
+    private final PaymentService paymentService;
+    private final PaymentCycleResolver paymentCycleResolver;
 
     @Operation(summary = "Get all contributors")
     @PreAuthorize("hasRole('ADMIN')")
@@ -119,6 +132,28 @@ public class ContributorController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(results, "Bulk import completed"));
+    }
+
+    @Operation(summary = "Get authenticated user's own contributor profile and current cycle progress")
+    @PreAuthorize("hasAnyRole('CONTRIBUTOR', 'ADMIN')")
+    @GetMapping("/me/summary")
+    public ResponseEntity<ApiResponse<ContributorSummaryResponse>> getOwnProfileSummary(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+
+        Contributor profile = ownershipAuthService.getOwnContributorProfile(currentUser.getId());
+
+        // Dynamically resolve the active financial cycle based on today's date
+        PaymentCycle currentCycle = paymentCycleResolver.resolveCycleForDate(LocalDate.now());
+
+        // Aggregate real-time obligation progress
+        ObligationProgressResponse progress = paymentService.getObligationProgress(profile.getId(), currentCycle.getId());
+
+        ContributorSummaryResponse response = ContributorSummaryResponse.builder()
+                .profile(mapToResponse(profile))
+                .currentCycleProgress(progress)
+                .build();
+
+        return ResponseEntity.ok(ApiResponse.success(response));
     }
 
     // --- Mappers ---

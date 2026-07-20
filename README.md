@@ -110,3 +110,22 @@ To defend against malicious file uploads (e.g., an executable renamed to `receip
 **Tracked Incompleteness:** The version of this module implemented in Day 7 is a *minimal viable slice* designed solely to unblock Payment Submissions.
 * **What is present:** S3 upload, strict file validation (SEC-019), and database record creation.
 * **What is deferred:** `DocumentAccessControlService` (authorization for downloading files) and Document Versioning logic. These are explicitly scheduled for **Day 9 (Document Management Module)**. Until Day 9, file retrieval is strictly limited to basic ownership checks at the Payment domain level.
+
+
+
+# Payment Module
+
+*(... Previous Day 6 & 7 Documentation ...)*
+
+## Obligation Progress Calculation (Day 8 / FR-PAY-009)
+Contributors can satisfy their financial obligation in multiple partial installments (FR-PAY-002). The system calculates real-time progress by summing payments based on their `status`.
+
+* **Total Credited =** `SUM(VERIFIED)` + `SUM(PENDING_VERIFICATION)`
+* **Remaining Balance =** `MAX(0, Total Obligation - Total Credited)`
+
+By including `PENDING_VERIFICATION` in the credited calculation, we prevent the UI from mistakenly telling a Contributor they still owe money while their submitted payment is sitting in the Admin's verification queue.
+
+### Overpayment Handling (UC-01 A2 / ASM-14)
+The system explicitly allows a Contributor to submit payments whose total sum exceeds the current cycle's obligation.
+* **Backend:** The `submitPayment` service permits the transaction and flags `exceedsRemaining = true` in the `PaymentSubmissionResult`. It does *not* throw a validation exception.
+* **Frontend:** The UI processes this flag and displays a non-blocking informational banner (Amber color) notifying the user of the overpayment. The surplus is tracked as a credit balance on the ledger.

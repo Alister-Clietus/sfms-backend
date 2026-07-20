@@ -17,5 +17,8 @@ public record PaymentResponse(
         String cycleLabel,
         PaymentStatus status,
         UUID screenshotDocumentId,
-        Instant createdAt
+        Instant createdAt,
+
+        // Added for Day 8: UC-01 A2 (Overpayment Flag)
+        boolean exceedsRemaining
 ) {}
